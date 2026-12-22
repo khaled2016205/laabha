@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #160B3A;
+  --purple: #5420B5;
+  --indigo: #29206E;
+  --gold: #FFC928;
+  --blue: #1476F2;
+  --red: #E74757;
+  --surface: #F7F4FF;
+  --ink: #20183A;
+}
+
+html, body { height: 100%; }
+body {
+  background:
+    radial-gradient(1100px 600px at 90% -10%, rgba(84, 32, 181, .55), transparent 60%),
+    radial-gradient(900px 540px at -10% 20%, rgba(41, 32, 110, .9), transparent 62%),
+    linear-gradient(180deg, #1B0E4A 0%, #160B3A 48%, #110830 100%);
+  background-attachment: fixed;
+  color: var(--surface);
+  font-family: Cairo, Tajawal, "Segoe UI", Tahoma, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* decorative stars layer */
+body::before {
+  content: "";
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgba(255,255,255,.7), transparent),
+    radial-gradient(1.5px 1.5px at 82% 12%, rgba(255,201,40,.8), transparent),
+    radial-gradient(1px 1px at 24% 72%, rgba(255,255,255,.5), transparent),
+    radial-gradient(1.5px 1.5px at 68% 82%, rgba(255,255,255,.45), transparent),
+    radial-gradient(1px 1px at 46% 38%, rgba(255,255,255,.4), transparent),
+    radial-gradient(2px 2px at 92% 62%, rgba(255,201,40,.6), transparent);
+  opacity: .8;
+}
+
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 10px; }
+
+@layer components {
+  .card {
+    @apply rounded-xl3 border border-white/10 bg-white/[.06] backdrop-blur-md shadow-card;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 font-extrabold text-[15px] transition
+           active:translate-y-[1px] disabled:opacity-40 disabled:cursor-not-allowed select-none;
+  }
+  .btn-gold {
+    @apply btn bg-gold text-ink shadow-gold hover:brightness-105;
+  }
+  .btn-ghost {
+    @apply btn border border-white/20 bg-white/[.06] text-surface hover:bg-white/[.12];
+  }
+  .btn-blue { @apply btn bg-teamblue text-white hover:brightness-110; }
+  .btn-red { @apply btn bg-teamred text-white hover:brightness-110; }
+  .input {
+    @apply w-full rounded-2xl bg-white/[.07] border border-white/15 px-4 py-3 text-surface placeholder:text-white/40
+           focus:border-gold/70 focus:bg-white/[.10] outline-none transition;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[.06] px-3 py-1 text-xs font-bold;
+  }
+  .badge-gold { @apply chip border-gold/50 bg-gold/15 text-gold; }
+  .title-glow {
+    background: linear-gradient(180deg, #fff 10%, #ffe9a8 55%, var(--gold) 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 18px rgba(255, 201, 40, .35));
+  }
+}
+
+/* Team color helpers */
+.team-1 { --team: var(--blue); }
+.team-2 { --team: var(--red); }
+
+/* Tile states on the board */
+.tile { transition: transform .15s ease, box-shadow .2s ease, filter .2s ease; }
+.tile:not(.used):hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 12px 28px -10px rgba(255, 201, 40, .55); }
+.tile.used { opacity: .35; filter: grayscale(.6); }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}

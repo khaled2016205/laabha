@@ -1,0 +1,9 @@
+.next/
+node_modules/
+coverage/
+*.log
+.env*
+!.env.example
+data/*.db
+data/*.db-shm
+data/*.db-wal

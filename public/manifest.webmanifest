@@ -1,0 +1,15 @@
+{
+  "name": "LAABHA · العبها",
+  "short_name": "LAABHA",
+  "description": "مسابقة فرق أونلاين — فريقان، 6 تصنيفات، 36 سؤالًا",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#160B3A",
+  "theme_color": "#160B3A",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
