@@ -62,7 +62,7 @@ io.on("connection", (socket) => {
     try {
       if (socket.data.roomId) throw new G.GameError("ALREADY_IN_ROOM", "Leave your current room before creating another", 409);
       const r = G.createRoom({ hostName: payload && payload.name, name: payload && payload.roomName, locale: payload && payload.locale, answerSeconds: payload && payload.answerSeconds, teamMode: payload && payload.teamMode, steal: payload && payload.steal });
-      socket.data.roomId = r.roomId; socket.data.playerId = r.playerId;
+      socket.data.roomId = r.roomId; socket.data.roomCode = r.code; socket.data.playerId = r.playerId;
       socket.join("room:" + r.roomId);
       addPresence(r.roomId, r.playerId, socket.id);
       const state = G.getRoomState(r.roomId, r.playerId);
@@ -73,9 +73,13 @@ io.on("connection", (socket) => {
 
   socket.on("room:join", (payload, ack) => {
     try {
-      if (socket.data.roomId) throw new G.GameError("ALREADY_IN_ROOM", "Leave your current room before joining another", 409);
-      const r = G.joinRoom({ code: payload && payload.code, roomId: payload && payload.roomId, name: payload && payload.name, playerId: payload && payload.playerId });
-      socket.data.roomId = r.roomId; socket.data.playerId = r.playerId;
+      const p = payload || {};
+      const roomOf = (p.code || "").toString().toUpperCase().trim();
+      // Same socket re-attaching to the room it already holds (lobby → game navigation, reconnect) is not a conflict.
+      const reattach = !!socket.data.roomId && (p.roomId ? p.roomId === socket.data.roomId : (!!roomOf && roomOf === String(socket.data.roomCode || "").toUpperCase()));
+      if (socket.data.roomId && !reattach) throw new G.GameError("ALREADY_IN_ROOM", "Leave your current room before joining another", 409);
+      const r = G.joinRoom({ code: p.code, roomId: p.roomId, name: p.name, playerId: p.playerId, autoRejoin: reattach, currentPlayerId: socket.data.playerId });
+      socket.data.roomId = r.roomId; socket.data.roomCode = r.code; socket.data.playerId = r.playerId;
       socket.join("room:" + r.roomId);
       addPresence(r.roomId, r.playerId, socket.id);
       const state = G.getRoomState(r.roomId, r.playerId);
@@ -86,7 +90,11 @@ io.on("connection", (socket) => {
 
   socket.on("room:state", (_p, ack) => {
     const { roomId, playerId } = playerOfSocket(socket);
-    if (!roomId) return ack && ack({ ok: false, error: { code: "NOT_IN_ROOM" } });
+    if (!roomId) {
+      const payload = { code: "NOT_IN_ROOM", message: "Join a room first" };
+      if (typeof ack === "function") ack({ ok: false, error: payload });
+      return;
+    }
     try { const st = G.getRoomState(roomId, playerId); ack && ack({ ok: true, state: st }); pushState(roomId, null); }
     catch (e) { fail(socket, e, ack); }
   });

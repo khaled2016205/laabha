@@ -128,7 +128,7 @@ test("correct answer awards points exactly once; wrong answer awards none; late 
   assert.equal(st.match.scores[2], 0);
 });
 
-test("wrong answer opens one 10-second steal without revealing the answer; successful steal scores once", () => {
+test("wrong answer opens one 10-second steal for the OTHER team without revealing the answer; successful steal scores once", () => {
   const r = G.createRoom({ hostName: "Host", answerSeconds: 30, steal: true });
   const p2 = G.joinRoom({ code: r.code, name: "P2" });
   const m = G.startMatch(r.roomId, r.playerId);
@@ -139,19 +139,24 @@ test("wrong answer opens one 10-second steal without revealing the answer; succe
   assert.equal(wrong.phase, "stealing");
   let state = G.getRoomState(r.roomId, p2.playerId).match;
   assert.equal(state.question.phase, "stealing");
-  assert.equal(state.question.stealingTeam, 1);
+  assert.equal(state.question.stealingTeam, 2);
+  assert.equal(state.activeTeam, 2);
   assert.equal(state.question.answer, undefined);
   assert.ok(state.question.endsAt <= Date.now() + 10_000);
-  assert.throws(() => G.answerQuestion(r.roomId, p2.playerId, { questionId: qid, optionIndex: row.answer }), /stealing team may answer/i);
-  const stolen = G.answerQuestion(r.roomId, r.playerId, { questionId: qid, optionIndex: row.answer });
+  // the team that answered wrong may not answer the steal
+  assert.throws(() => G.answerQuestion(r.roomId, r.playerId, { questionId: qid, optionIndex: row.answer }), /stealing team may answer/i);
+  assert.throws(() => G.passSteal(r.roomId, r.playerId), /Only the stealing team/i);
+  const stolen = G.answerQuestion(r.roomId, p2.playerId, { questionId: qid, optionIndex: row.answer });
   assert.equal(stolen.correct, true);
   assert.equal(stolen.pointsAwarded, row.points);
   state = G.getRoomState(r.roomId, p2.playerId).match;
-  assert.equal(state.scores[1], row.points);
+  assert.equal(state.scores[1], 0);
+  assert.equal(state.scores[2], row.points);
   assert.equal(state.question.phase, "revealed");
-  assert.equal(state.activeTeam, 1);
-  assert.throws(() => G.answerQuestion(r.roomId, r.playerId, { questionId: qid, optionIndex: row.answer }), /not open/i);
-  assert.equal(G.advance(r.roomId, r.playerId).activeTeam, 2);
+  assert.equal(state.question.stealingTeam, 2); // reveal is marked as coming from the steal window
+  assert.equal(state.activeTeam, 2);
+  assert.throws(() => G.answerQuestion(r.roomId, p2.playerId, { questionId: qid, optionIndex: row.answer }), /not open/i);
+  assert.equal(G.advance(r.roomId, p2.playerId).activeTeam, 1);
 });
 
 test("steal pass or timeout resolves the question and returns the turn to the original team", () => {
@@ -162,10 +167,11 @@ test("steal pass or timeout resolves the question and returns the turn to the or
   const row = db.prepare("SELECT * FROM questions WHERE id = ?").get(qid);
   G.selectQuestion(r.roomId, r.playerId, qid);
   G.answerQuestion(r.roomId, r.playerId, { questionId: qid, optionIndex: (row.answer + 1) % 4 });
-  const passed = G.passSteal(r.roomId, r.playerId);
+  const passed = G.passSteal(r.roomId, p2.playerId);
   assert.equal(passed.question.phase, "revealed");
-  assert.equal(passed.activeTeam, 1);
-  assert.equal(G.advance(r.roomId, r.playerId).activeTeam, 2);
+  // after a pass, the turn goes to the team that stole (as after an answer), never back to the team that got it wrong
+  assert.equal(passed.activeTeam, 2);
+  assert.equal(G.advance(r.roomId, p2.playerId).activeTeam, 1);
 
   const r2 = G.createRoom({ hostName: "Host2", steal: true });
   const p22 = G.joinRoom({ code: r2.code, name: "P22" });
@@ -177,9 +183,11 @@ test("steal pass or timeout resolves the question and returns the turn to the or
   db.prepare("UPDATE matches SET question_ended_at = ? WHERE id = ?").run(Date.now() - 1000, m2.id);
   assert.equal(G.timeoutQuestion(m2.id).phase, "revealed");
   const afterTimeout = G.getRoomState(r2.roomId, null).match;
-  assert.equal(afterTimeout.activeTeam, 1);
+  // the steal belongs to team 2, so after the timeout the turn stays with team 2 (then flips on advance)
+  assert.equal(afterTimeout.activeTeam, 2);
   assert.equal(afterTimeout.scores[1], 0);
   assert.equal(afterTimeout.scores[2], 0);
+  assert.equal(G.advance(r2.roomId, p22.playerId).activeTeam, 1);
 });
 
 test("a wrong steal answer awards no points and the stealing team retains its turn", () => {
@@ -190,14 +198,14 @@ test("a wrong steal answer awards no points and the stealing team retains its tu
   const row = db.prepare("SELECT * FROM questions WHERE id = ?").get(qid);
   G.selectQuestion(r.roomId, r.playerId, qid);
   G.answerQuestion(r.roomId, r.playerId, { questionId: qid, optionIndex: (row.answer + 1) % 4 });
-  const result = G.answerQuestion(r.roomId, r.playerId, { questionId: qid, optionIndex: (row.answer + 2) % 4 });
+  const result = G.answerQuestion(r.roomId, p2.playerId, { questionId: qid, optionIndex: (row.answer + 2) % 4 });
   assert.equal(result.correct, false);
   assert.equal(result.pointsAwarded, 0);
   const state = G.getRoomState(r.roomId, p2.playerId).match;
   assert.equal(state.scores[1], 0);
   assert.equal(state.scores[2], 0);
-  assert.equal(state.activeTeam, 1);
-  assert.equal(G.advance(r.roomId, r.playerId).activeTeam, 2);
+  assert.equal(state.activeTeam, 2);
+  assert.equal(G.advance(r.roomId, p2.playerId).activeTeam, 1);
 });
 
 test("timeout resolves with no points and moves on", () => {
@@ -248,4 +256,52 @@ test("playing all 36 questions finishes the match and picks the winner / tie", (
   const room = db.prepare("SELECT status FROM rooms WHERE id = ?").get(r.roomId);
   assert.equal(room.status, "finished");
   assert.throws(() => G.joinRoom({ code: r.code, name: "Late" }), /finished/);
+});
+
+test("a steal is blocked when the other team has no players, and passing closes it", () => {
+  const r = G.createRoom({ hostName: "Host", steal: true });
+  const p2 = G.joinRoom({ code: r.code, name: "P2" });
+  const m = G.startMatch(r.roomId, r.playerId);
+  const qid = m.board[0].questions[0].id;
+  const row = db.prepare("SELECT * FROM questions WHERE id = ?").get(qid);
+  G.selectQuestion(r.roomId, r.playerId, qid);
+  // team 1 (only the host) answers wrong → steal opens for team 2
+  G.answerQuestion(r.roomId, r.playerId, { questionId: qid, optionIndex: (row.answer + 1) % 4 });
+  // the busted team cannot answer the steal; the stealing team can and wins the points
+  assert.throws(() => G.answerQuestion(r.roomId, r.playerId, { questionId: qid, optionIndex: row.answer }), /stealing team may answer/i);
+  assert.throws(() => G.passSteal(r.roomId, r.playerId), /Only the stealing team/);
+  const res = G.answerQuestion(r.roomId, p2.playerId, { questionId: qid, optionIndex: row.answer });
+  assert.equal(res.correct, true);
+  assert.equal(G.getRoomState(r.roomId, null).match.scores[2], row.points);
+});
+
+test("teams are locked after the match starts", () => {
+  const r = G.createRoom({ hostName: "Host", teamMode: "manual" });
+  const p2 = G.joinRoom({ code: r.code, name: "P2" });
+  G.joinRoom({ code: r.code, name: "P3" });
+  // host-only and validation before the start
+  assert.throws(() => G.setTeam(r.roomId, p2.playerId, p2.playerId, 2), /Only the host/);
+  assert.throws(() => G.setTeam(r.roomId, r.playerId, p2.playerId, 9), /Invalid team/);
+  assert.throws(() => G.setTeam(r.roomId, r.playerId, "nope", 2), /not in this room/);
+  G.setTeam(r.roomId, r.playerId, p2.playerId, 1);
+  assert.throws(() => G.startMatch(r.roomId, r.playerId), /Both teams need/);
+  G.setTeam(r.roomId, r.playerId, p2.playerId, 2);
+  G.startMatch(r.roomId, r.playerId);
+  assert.throws(() => G.setTeam(r.roomId, r.playerId, p2.playerId, 1), /locked once the game starts/);
+});
+
+test("re-joining your own room (lobby → game navigation) re-attaches the same player", () => {
+  const r = G.createRoom({ hostName: "Host", locale: "ar" });
+  const p2 = G.joinRoom({ code: r.code, name: "P2" });
+  G.startMatch(r.roomId, r.playerId);
+  // same socket, no id → comes back with the seat it already holds
+  const again = G.joinRoom({ code: r.code, autoRejoin: true, currentPlayerId: r.playerId });
+  assert.equal(again.playerId, r.playerId);
+  // a brand-new socket carrying the ?p= seat id of an offline player gets that seat back, not a new player
+  G.setConnected(r.roomId, p2.playerId, false);
+  const back = G.joinRoom({ code: r.code, playerId: p2.playerId, autoRejoin: true });
+  assert.equal(back.playerId, p2.playerId);
+  assert.equal(G.getRoomState(r.roomId, null).players.length, 2);
+  // a stranger still cannot join a running match
+  assert.throws(() => G.joinRoom({ code: r.code, name: "Stranger" }), /already started/i);
 });

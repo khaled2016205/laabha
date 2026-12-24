@@ -13,6 +13,12 @@ fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 export const db = new DatabaseSync(DB_FILE);
 db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
 
+// Lightweight in-place migrations for databases created by earlier builds.
+function ensureColumn(table, column, ddl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+}
+
 db.exec(`
 CREATE TABLE IF NOT EXISTS profiles (
   id TEXT PRIMARY KEY,
@@ -77,7 +83,8 @@ CREATE TABLE IF NOT EXISTS matches (
   turn_passed INTEGER NOT NULL DEFAULT 0,
   question_id INTEGER,
   question_ended_at INTEGER,
-  question_phase TEXT NOT NULL DEFAULT 'idle', -- idle | answering
+  question_phase TEXT NOT NULL DEFAULT 'idle', -- idle | answering | stealing | revealed
+  revealed_from_steal INTEGER NOT NULL DEFAULT 0, -- whether the current reveal came from a steal window
   answered_by TEXT,
   answered_team INTEGER,
   answer_correct INTEGER
@@ -123,6 +130,8 @@ CREATE INDEX IF NOT EXISTS idx_players_room ON room_players(room_id);
 CREATE INDEX IF NOT EXISTS idx_questions_lookup ON questions(category_id, locale, active);
 CREATE INDEX IF NOT EXISTS idx_states_match ON match_question_states(match_id);
 `);
+
+ensureColumn("matches", "revealed_from_steal", "INTEGER NOT NULL DEFAULT 0");
 
 export function now() { return Date.now(); }
 

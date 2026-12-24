@@ -22,7 +22,7 @@ npm run build
 
 ## النشر على Vercel
 
-المشروع منشور كواجهة Next.js على Vercel، بينما Socket.IO وقاعدة SQLite يحتاجان خادماً دائماً (VPS/Render/Railway) إذا أردت اللعب الجماعي الحقيقي.
+المشروع جاهز للنشر كواجهة Next.js على Vercel، بينما Socket.IO وقاعدة SQLite يحتاجان خادماً دائماً (VPS/Render/Railway) إذا أردت اللعب الجماعي الحقيقي.
 
 1. أنشئ مشروع Vercel واربطه بمستودع GitHub `khaled2016205/laabha`.
 2. استخدم أمر البناء الافتراضي `npm run build`.

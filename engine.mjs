@@ -47,7 +47,7 @@ export function createRoom({ hostName, hostUserId = null, name = "", locale = "a
   return { roomId: id, code: roomCode, playerId: hostId };
 }
 
-export function joinRoom({ roomId = null, code: roomCode = "", name, playerId = null, userId = null }) {
+export function joinRoom({ roomId = null, code: roomCode = "", name, playerId = null, userId = null, autoRejoin = false, currentPlayerId = null }) {
   let room;
   if (roomId) room = db.prepare("SELECT * FROM rooms WHERE id = ?").get(roomId);
   else room = db.prepare("SELECT * FROM rooms WHERE code = ?").get(String(roomCode || "").toUpperCase().trim());
@@ -60,6 +60,34 @@ export function joinRoom({ roomId = null, code: roomCode = "", name, playerId = 
     if (existing) {
       db.prepare("UPDATE room_players SET connected = 1 WHERE id = ?").run(playerId);
       return { roomId: room.id, code: room.code, playerId: existing.id };
+    }
+    // Lobby → game navigation carried the player id on a new socket (first page load): it is still my seat.
+    if (autoRejoin && !name) {
+      const seat = db.prepare("SELECT * FROM room_players WHERE id = ? AND room_id = ? AND connected = 0").get(playerId, room.id);
+      if (seat) {
+        db.prepare("UPDATE room_players SET connected = 1 WHERE id = ?").run(playerId);
+        return { roomId: room.id, code: room.code, playerId: seat.id };
+      }
+    }
+  }
+  // Same socket re-entering the room it already holds (lobby → game navigation, reconnect without an id):
+  // return that player instead of demanding a name or creating a duplicate.
+  if (autoRejoin && !name) {
+    if (currentPlayerId) {
+      const mine = db.prepare("SELECT id FROM room_players WHERE id = ? AND room_id = ?").get(currentPlayerId, room.id);
+      if (mine) {
+        db.prepare("UPDATE room_players SET connected = 1 WHERE id = ?").run(mine.id);
+        return { roomId: room.id, code: room.code, playerId: mine.id };
+      }
+    }
+    // a freshly connected socket (page reload lost socket.data) carrying the stored ?p= seat id that is still
+    // marked offline → hand the seat back
+    if (playerId) {
+      const seat = db.prepare("SELECT id FROM room_players WHERE id = ? AND room_id = ? AND connected = 0").get(playerId, room.id);
+      if (seat) {
+        db.prepare("UPDATE room_players SET connected = 1 WHERE id = ?").run(seat.id);
+        return { roomId: room.id, code: room.code, playerId: seat.id };
+      }
     }
   }
   if (room.status !== "lobby") throw new GameError("ROOM_PLAYING", "Game already started — ask the host for a new room", 409);
@@ -134,6 +162,14 @@ function safeQuestion(q) {
   return { id: q.id, categoryId: q.category_id, prompt: q.prompt, options: JSON.parse(q.options), difficulty: q.difficulty, points: q.points };
 }
 
+/** Moves a question out of `answering`/`stealing` into `revealed`, remembering whether it came from a steal. */
+function revealMatch(matchId, fields) {
+  const match = db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
+  const fromSteal = match && match.question_phase === "stealing" ? 1 : 0;
+  db.prepare("UPDATE matches SET question_phase = 'revealed', revealed_from_steal = ?, question_ended_at = ?, answered_by = ?, answered_team = ?, answer_correct = ? WHERE id = ?")
+    .run(fromSteal, fields.endedAt ?? now(), fields.answeredBy ?? null, fields.answeredTeam ?? null, fields.answerCorrect ?? 0, matchId);
+}
+
 export function getMatchState(match) {
   const room = db.prepare("SELECT * FROM rooms WHERE id = ?").get(match.room_id);
   const settings = JSON.parse(room.settings);
@@ -155,7 +191,9 @@ export function getMatchState(match) {
     active = { question: safeQuestion(q), endsAt: match.question_ended_at, activeTeam: match.active_team, phase: "stealing", answerSeconds: Math.min(10, settings.answerSeconds), stealingTeam: match.active_team };
   } else if (match.question_id && match.question_phase === "revealed") {
     const q = db.prepare("SELECT * FROM questions WHERE id = ?").get(match.question_id);
-    active = { question: { ...safeQuestion(q), answer: q.answer, explanation: q.explanation }, endsAt: match.question_ended_at, activeTeam: match.active_team, phase: "revealed", answeredTeam: match.answered_team, answerCorrect: !!match.answer_correct };
+    // timedOut: the question was closed by the clock (not by a player answer)
+    const timedOut = !match.answered_by;
+    active = { question: { ...safeQuestion(q), answer: q.answer, explanation: q.explanation }, endsAt: match.question_ended_at, activeTeam: match.active_team, phase: "revealed", answeredTeam: match.answered_team, answerCorrect: !!match.answer_correct, timedOut, stealingTeam: match.revealed_from_steal ? match.active_team : undefined };
   }
   return {
     id: match.id, roomId: match.room_id, status: match.status, locale: match.locale, board,
@@ -226,21 +264,19 @@ function resolveQuestion(match, player, correct, how) {
   if (match.question_phase === "stealing" && correct && player) {
     const pointsAwarded = q.points;
     db.prepare("UPDATE scores SET points = points + ? WHERE match_id = ? AND team = ?").run(pointsAwarded, match.id, player.team);
-    db.prepare("UPDATE matches SET question_phase = 'revealed', active_team = ?, answered_by = ?, answered_team = ?, answer_correct = 1, question_ended_at = ? WHERE id = ?")
-      .run(player.team, player.id, player.team, t, match.id);
+    revealMatch(match.id, { endedAt: t, answeredBy: player.id, answeredTeam: player.team, answerCorrect: 1 });
     db.prepare("INSERT INTO match_events (match_id, event_type, payload, created_at) VALUES (?,?,?,?)").run(match.id, "steal_correct", j({ qid: q.id, team: player.team, points: pointsAwarded }), t);
     return { correct: true, pointsAwarded, how, phase: "revealed", activeTeam: player.team, answeredTeam: player.team, answer: q.answer, explanation: q.explanation };
   }
   if (match.question_phase === "stealing" && !correct && player) {
-    db.prepare("UPDATE matches SET question_phase = 'revealed', active_team = ?, answered_by = ?, answered_team = ?, answer_correct = 0, question_ended_at = ? WHERE id = ?")
-      .run(match.active_team, player.id, player.team, t, match.id);
+    revealMatch(match.id, { endedAt: t, answeredBy: player.id, answeredTeam: player.team, answerCorrect: 0 });
     return { correct: false, pointsAwarded: 0, how, phase: "revealed", activeTeam: match.active_team, answeredTeam: player.team, answer: q.answer, explanation: q.explanation };
   }
   if (match.question_phase === "answering" && !correct && player && settings.steal) {
-    const stealingTeam = 1 - match.active_team;
+    const stealingTeam = match.active_team === 1 ? 2 : 1;
     const endsAt = t + Math.min(10, settings.answerSeconds) * 1000;
-    db.prepare("UPDATE matches SET question_phase = 'stealing', question_ended_at = ?, answered_by = ?, answered_team = ?, answer_correct = 0 WHERE id = ?")
-      .run(endsAt, player.id, player.team, match.id);
+    db.prepare("UPDATE matches SET question_phase = 'stealing', revealed_from_steal = 0, active_team = ?, question_ended_at = ?, answered_by = ?, answered_team = ?, answer_correct = 0 WHERE id = ?")
+      .run(stealingTeam, endsAt, player.id, player.team, match.id);
     db.prepare("INSERT INTO match_events (match_id, event_type, payload, created_at) VALUES (?,?,?,?)").run(match.id, "steal", j({ qid: q.id, fromTeam: player.team, stealingTeam }), t);
     return { correct: false, pointsAwarded: 0, how, phase: "stealing", activeTeam: stealingTeam, answeredTeam: player.team, endsAt };
   }
@@ -249,8 +285,7 @@ function resolveQuestion(match, player, correct, how) {
     pointsAwarded = q.points;
     db.prepare("UPDATE scores SET points = points + ? WHERE match_id = ? AND team = ?").run(pointsAwarded, match.id, player.team);
   }
-  db.prepare("UPDATE matches SET question_phase = 'revealed', answered_by = ?, answered_team = ?, answer_correct = ?, question_ended_at = ? WHERE id = ?")
-    .run(player ? player.id : null, player ? player.team : null, correct ? 1 : 0, t, match.id);
+  revealMatch(match.id, { endedAt: t, answeredBy: player ? player.id : null, answeredTeam: player ? player.team : null, answerCorrect: correct ? 1 : 0 });
   db.prepare("INSERT INTO match_events (match_id, event_type, payload, created_at) VALUES (?,?,?,?)").run(match.id, "answer", j({ how, qid: q.id, team: player ? player.team : null, correct: !!correct, points: pointsAwarded }), t);
   return { correct: !!correct, pointsAwarded, how, activeTeam: match.active_team, answeredTeam: player ? player.team : null, answer: q.answer, explanation: q.explanation };
 }
@@ -261,8 +296,7 @@ export function timeoutQuestion(matchId) {
   if (!match || !["answering", "stealing"].includes(match.question_phase)) return null;
   if (match.question_phase === "stealing") {
     const stealingTeam = match.active_team;
-    db.prepare("UPDATE matches SET question_phase = 'revealed', question_ended_at = ?, answered_by = NULL, answered_team = NULL, answer_correct = 0 WHERE id = ?")
-      .run(now(), match.id);
+    revealMatch(match.id, { endedAt: now(), answeredBy: null, answeredTeam: null, answerCorrect: 0 });
     db.prepare("INSERT INTO match_events (match_id, event_type, payload, created_at) VALUES (?,?,?,?)").run(match.id, "steal_timeout", j({ team: stealingTeam }), now());
     return getMatchState(db.prepare("SELECT * FROM matches WHERE id = ?").get(match.id)).question;
   }
@@ -275,7 +309,7 @@ export function passSteal(roomId, playerId) {
   const player = db.prepare("SELECT * FROM room_players WHERE id = ? AND room_id = ?").get(playerId, roomId);
   if (!player || player.team !== match.active_team) throw new GameError("NOT_YOUR_TURN", "Only the stealing team may pass", 403);
   if (now() > match.question_ended_at + 800) return timeoutQuestion(match.id);
-  db.prepare("UPDATE matches SET question_phase = 'revealed', question_ended_at = ?, answered_by = NULL, answered_team = NULL, answer_correct = 0 WHERE id = ?").run(now(), match.id);
+  revealMatch(match.id, { endedAt: now(), answeredBy: null, answeredTeam: null, answerCorrect: 0 });
   return getMatchState(db.prepare("SELECT * FROM matches WHERE id = ?").get(match.id));
 }
 
@@ -296,7 +330,7 @@ export function advance(roomId, playerId, { stealTeam = null } = {}) {
   const remaining = db.prepare("SELECT COUNT(*) c FROM match_question_states WHERE match_id = ? AND state = 'used'").get(match.id).c;
   if (remaining === 0) return finishMatch(match, t);
   const nextTeam = match.active_team === 1 ? 2 : 1;
-  db.prepare("UPDATE matches SET question_id = NULL, question_phase = 'idle', active_team = ?, answered_by = NULL, answered_team = NULL, answer_correct = NULL, question_ended_at = NULL WHERE id = ?").run(nextTeam, match.id);
+  db.prepare("UPDATE matches SET question_id = NULL, question_phase = 'idle', revealed_from_steal = 0, active_team = ?, answered_by = NULL, answered_team = NULL, answer_correct = NULL, question_ended_at = NULL WHERE id = ?").run(nextTeam, match.id);
   return getMatchState(db.prepare("SELECT * FROM matches WHERE id = ?").get(match.id));
 }
 

@@ -96,10 +96,13 @@ function GameInner() {
   const activeTeam = match.activeTeam;
   const isMyTurn = myTeam === activeTeam;
   const q = match.question;
+  // narrow flags: TS only lets a union member be narrowed through its own discriminant
+  const stealingQ = q && q.phase === "stealing" ? q : null;
+  const revealedQ = q && q.phase === "revealed" ? q : null;
   const answering = q?.phase === "answering";
-  const stealing = q?.phase === "stealing";
-  const revealed = q?.phase === "revealed";
-  const canAnswer = answering ? isMyTurn : stealing && myTeam === q?.stealingTeam;
+  const stealing = stealingQ !== null;
+  const revealed = revealedQ !== null;
+  const canAnswer = answering ? isMyTurn : stealingQ !== null && myTeam === stealingQ.stealingTeam;
   const remaining = q ? Math.max(0, (q.endsAt - nowMs) / 1000) : 0;
   const totalSeconds = stealing ? Math.min(10, match.settings.answerSeconds) : match.settings.answerSeconds;
 
@@ -171,15 +174,19 @@ function GameInner() {
                   <TeamPill team={q.activeTeam} />
                   <span className="chip">💎 {q.question.points} {t("board.points", locale)}</span>
                 </div>
-                {answering || stealing ? <TimerRing remaining={remaining} total={totalSeconds} /> : <span className="badge-gold">{revealed ? (q.answerCorrect ? `✅ ${t("q.correct", locale)}` : `✖ ${t("q.timeout", locale)}`) : ""}</span>}
+                {answering || stealing ? <TimerRing remaining={remaining} total={totalSeconds} /> : revealedQ ? (
+                  <span className={`badge-gold ${revealedQ.answerCorrect ? "border-emerald-400/60 bg-emerald-400/20 text-emerald-100" : "border-teamred/60 bg-teamred/20 text-rose-100"}`}>
+                    {revealedQ.answerCorrect ? `✅ ${t("q.correct", locale)}` : revealedQ.timedOut ? `⏰ ${t("q.timeout", locale)}` : `✖ ${t("q.wrong", locale)}`}
+                  </span>
+                ) : null}
               </div>
 
               <p className="mb-4 text-lg font-black leading-relaxed sm:text-xl">{q.question.prompt}</p>
 
               <div className="grid gap-2 sm:grid-cols-2">
                 {q.question.options.map((opt, idx) => {
-                  const isCorrect = revealed && q.question.answer === idx;
-                  const isChosenWrong = revealed && myPick === idx && q.question.answer !== idx;
+                  const isCorrect = revealedQ !== null && revealedQ.question.answer === idx;
+                  const isChosenWrong = revealedQ !== null && myPick === idx && !isCorrect && revealedQ.answeredTeam === myTeam;
                   const disabled = revealed || !canAnswer || (!answering && !stealing) || remaining <= 0 || answerSubmitted;
                   return (
                     <button key={idx} type="button" disabled={disabled} onClick={() => submitAnswer(idx)}
@@ -188,31 +195,47 @@ function GameInner() {
                           : answerSubmitted && myPick === idx ? "border-gold/50 bg-gold/10"
                             : "border-white/15 bg-white/[.05] hover:border-gold/60 hover:bg-gold/10"
                         } ${disabled && !revealed ? "opacity-60" : ""}`}>
-                      <span className="me-2 inline-grid h-6 w-6 place-items-center rounded-full bg-white/10 text-xs">{["أ", "ب", "ج", "د"][idx]}</span>
+                      <span className="me-2 inline-grid h-6 w-6 place-items-center rounded-full bg-white/10 text-xs">{[locale === "ar" ? "أ" : "A", locale === "ar" ? "ب" : "B", locale === "ar" ? "ج" : "C", locale === "ar" ? "د" : "D"][idx]}</span>
                       {opt}
                     </button>
                   );
                 })}
               </div>
 
-              {stealing && <p className="mt-3 text-center text-sm font-extrabold text-gold">{locale === "ar" ? "فرصة سرقة للفريق الآخر!" : "Steal chance for the other team!"}</p>}
-              {!canAnswer && answering && <p className="mt-3 text-center text-sm text-white/65">{t("board.waitTurn", locale)}</p>}
-              {stealing && !canAnswer && <p className="mt-3 text-center text-sm text-white/65">{locale === "ar" ? "الفريق الآخر يجيب الآن؛ بعدها تأتي فرصة فريقك" : "The other team is answering now; your team gets the steal after a wrong answer."}</p>}
-              {(answering || stealing) && canAnswer && !answerSubmitted && <p className="mt-3 text-center text-sm font-bold text-gold">{stealing ? (locale === "ar" ? "أجب قبل انتهاء فرصة السرقة" : "Answer before the steal timer ends") : t("q.answering", locale)}</p>}
+              {stealing ? (
+                <p className="mt-3 text-center text-sm font-extrabold text-gold">
+                  {locale === "ar"
+                    ? (canAnswer ? "فرصة سرقة لك! أجب خلال 10 ثوانٍ" : "فرصة سرقة للفريق الآخر!")
+                    : (canAnswer ? "Steal chance for your team! Answer within 10 seconds." : "Steal chance for the other team!")}
+                </p>
+              ) : null}
+              {answering && !canAnswer ? <p className="mt-3 text-center text-sm text-white/65">{t("board.waitTurn", locale)}</p> : null}
+              {stealing && !canAnswer ? <p className="mt-3 text-center text-sm text-white/65">{locale === "ar" ? "الفريق الآخر يحاول السرقة الآن — انتظر انتهاء الفرصة" : "The other team is trying to steal now — wait for their attempt"}</p> : null}
+              {(answering || stealing) && canAnswer && !answerSubmitted ? (
+                <p className="mt-3 text-center text-sm font-bold text-gold">{stealing ? (locale === "ar" ? "أجب خلال 10 ثوانٍ لسرقة السؤال!" : "Answer within 10 seconds to steal the question!") : t("q.answering", locale)}</p>
+              ) : null}
+              {revealedQ && !revealedQ.timedOut && revealedQ.answeredTeam != null ? (
+                <p className={`mt-3 text-center text-sm font-extrabold ${revealedQ.answerCorrect ? "text-emerald-300" : "text-rose-300"}`}>
+                  {revealedQ.answerCorrect
+                    ? (revealedQ.stealingTeam ? (locale === "ar" ? "سرقة ناجحة! 🎉" : "Successfully stolen! 🎉") : t("q.correct", locale))
+                    : t("q.wrong", locale)}
+                </p>
+              ) : null}
 
-              {revealed && (
+              {revealedQ && (
                 <div className="mt-4 rounded-2xl border border-white/10 bg-white/[.04] p-4">
                   <div className="mb-1 text-sm font-black text-white/80">{t("q.answerIs", locale)} {" "}
-                    <span className="text-emerald-300">{q.question.options[q.question.answer]}</span>
+                    <span className="text-emerald-300">{revealedQ.question.options[revealedQ.question.answer]}</span>
                   </div>
-                  {q.question.explanation && <p className="text-sm leading-relaxed text-white/70">{q.question.explanation}</p>}
+                  {revealedQ.question.explanation ? <p className="text-sm leading-relaxed text-white/70">{revealedQ.question.explanation}</p> : null}
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex gap-2">
                       <button type="button" className="chip hover:border-gold/60" onClick={() => setReportOpen((v) => !v)}>{reportSent ? t("board.reported", locale) : t("board.report", locale)}</button>
                     </div>
-                    {stealing && canAnswer && <button type="button" className="btn-ghost" onClick={() => { void act("question:pass"); }}>{locale === "ar" ? "تخطّي السرقة" : "Pass steal"}</button>}
-                    {isMyTurn && <button type="button" className="btn-gold" onClick={next}>{t("q.continue", locale)}</button>}
-
+                    {stealingQ && myTeam === stealingQ.stealingTeam && revealedQ.answerCorrect ? <span className="text-sm font-black text-emerald-300">+{q.question.points} {t("board.points", locale)}</span> : null}
+                    {isMyTurn && revealedQ.stealingTeam === myTeam && !revealedQ.answerCorrect
+                      ? <button type="button" className="btn-gold" onClick={() => { void act("question:pass"); }}>{t("q.continue", locale)}</button>
+                      : isMyTurn ? <button type="button" className="btn-gold" onClick={next}>{t("q.continue", locale)}</button> : null}
                   </div>
                   {reportOpen && !reportSent && (
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -271,8 +294,8 @@ function Results({ match, myTeam, online }: { match: MatchState; myTeam: number;
         </div>
         {!online && <p className="mt-3 text-xs text-rose-200">{t("lobby.offline", locale)}</p>}
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-          <Link href={`/lobby/${match.roomCode}?p=${""}`} className="btn-gold" onClick={(e) => { /* room is finished: go home */ e.preventDefault(); window.location.href = "/"; }}>🔁 {t("res.again", locale)}</Link>
-          <Link href="/" className="btn-ghost">🏠 {t("res.home", locale)}</Link>
+          <Link href="/create" className="btn-gold">{t("res.again", locale)}</Link>
+          <Link href="/" className="btn-ghost">{t("res.home", locale)}</Link>
         </div>
       </div>
     </main>

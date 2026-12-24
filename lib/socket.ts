@@ -8,30 +8,36 @@ export type LobbyPlayer = { id: string; name: string; team: Team; connected: boo
 export type BoardQuestion = { id: number; difficulty: number; points: number; used: boolean };
 export type BoardCategory = { slug: string; name: string; icon: string; questions: BoardQuestion[] };
 
+/** A real question is never sent with `answer` / `explanation` before the reveal phase. */
 export type ActiveQuestion =
   | {
-      question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number; answer?: number; explanation?: string };
-      endsAt: number;
-      activeTeam: Team;
-      phase: "answering";
-      answerSeconds: number;
-    }
+    question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number; answer?: number; explanation?: string };
+    endsAt: number;
+    activeTeam: Team;
+    phase: "answering";
+    answerSeconds: number;
+  }
   | {
-      question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number };
-      endsAt: number;
-      activeTeam: Team;
-      phase: "stealing";
-      answerSeconds: number;
-      stealingTeam: Team;
-    }
+    question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number };
+    endsAt: number;
+    activeTeam: Team;
+    phase: "stealing";
+    answerSeconds: number;
+    stealingTeam: Team;
+  }
   | {
-      question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number; answer: number; explanation: string };
-      endsAt: number;
-      activeTeam: Team;
-      phase: "revealed";
-      answeredTeam: Team | null;
-      answerCorrect: boolean;
-    };
+    question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number; answer: number; explanation: string };
+    endsAt: number;
+    activeTeam: Team;
+    phase: "revealed";
+    answeredTeam: Team | null;
+    answerCorrect: boolean;
+    /** true when the question was closed by the clock rather than by a player's answer */
+    timedOut?: boolean;
+    /** the team that owned the steal window this reveal came from (absent for a normal answer) */
+    stealingTeam?: Team;
+  };
+
 export type MatchState = {
   id: string;
   roomId: string;
@@ -58,7 +64,7 @@ export type RoomState = {
   match: MatchState | null;
 };
 
-export type Ack<T = unknown> = { ok: boolean; error?: { code: string; message: string } } & (T extends object ? Partial<T> : Record<string, unknown>);
+export type Ack<T = Record<string, never>> = { ok: boolean; error?: { code: string; message: string } } & (T extends Record<string, never> ? Record<string, never> : Partial<T>);
 
 let socket: Socket | null = null;
 export function getSocket(): Socket {
@@ -67,11 +73,17 @@ export function getSocket(): Socket {
   }
   return socket;
 }
-export function emitAck<T = unknown>(ev: string, payload?: unknown, timeoutMs = 8000): Promise<Ack<T>> {
+
+const fail = (code: string, message: string) => ({ ok: false, error: { code, message } });
+
+export function emitAck<T = Record<string, never>>(ev: string, payload?: unknown, timeoutMs = 8000): Promise<Ack<T>> {
   return new Promise((resolve) => {
     const s = getSocket();
-    const done = (v: Ack<T>) => resolve(v);
-    try { s.timeout(timeoutMs).emit(ev, payload ?? {}, (err: Error | null, res: Ack<T>) => { if (err) done({ ok: false, error: { code: "NETWORK", message: "timeout" } } as Ack<T>); else done(res || ({ ok: false, error: { code: "GENERIC", message: "no response" } } as Ack<T>)); }); }
-    catch { resolve({ ok: false, error: { code: "NETWORK", message: "socket" } } as Ack<T>); }
+    try {
+      s.timeout(timeoutMs).emit(ev, payload ?? {}, (err: Error | null, res: Ack<T>) => {
+        if (err) resolve(fail("NETWORK", "timeout") as Ack<T>);
+        else resolve(res || (fail("GENERIC", "no response") as Ack<T>));
+      });
+    } catch { resolve(fail("NETWORK", "socket") as Ack<T>); }
   });
 }
