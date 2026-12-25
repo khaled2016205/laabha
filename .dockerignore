@@ -1,0 +1,17 @@
+.git
+.next
+node_modules
+coverage
+*.log
+.env
+.env.*
+!.env.example
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/questions.json
+_tools
+.tools
+tsconfig.tsbuildinfo
+_*
+!Dockerfile

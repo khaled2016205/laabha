@@ -20,15 +20,29 @@ npm run typecheck
 npm run build
 ```
 
-## النشر على Vercel
+## النشر
 
-المشروع جاهز للنشر كواجهة Next.js على Vercel، بينما Socket.IO وقاعدة SQLite يحتاجان خادماً دائماً (VPS/Render/Railway) إذا أردت اللعب الجماعي الحقيقي.
+**مهم:** اللعب الجماعي يحتاج Socket.IO + SQLite داخل عملية واحدة دائمة التشغيل. النشر على Vercel (serverless) يعرض الواجهة فقط — محاولة إنشاء غرفة تعطي «تعذّر الاتصال بالخادم».
 
-1. أنشئ مشروع Vercel واربطه بمستودع GitHub `khaled2016205/laabha`.
-2. استخدم أمر البناء الافتراضي `npm run build`.
-3. أضف متغيرات البيئة المطلوبة فقط إن استخدمت خدمة خارجية في مرحلة لاحقة؛ لا تضع أي مفاتيح سرية داخل المستودع.
-4. العنوان المتوقع: `https://laabha.vercel.app` أو النطاق المخصص الذي تربطه ببطاقة Vercel.
+### الخيار الأفضل: Render (Docker + قرص دائم)
+
+1. ادخل [render.com](https://render.com) → **New +** → **Blueprint** واختر مستودع GitHub `khaled2016205/laabha`.
+2. Render يقرأ `render.yaml` ويبني `Dockerfile` تلقائياً ويربط قرصاً دائماً على `/app/data` (قاعدة SQLite).
+3. الرابط الناتج مثل `https://laabha.onrender.com` جاهز للعب الحقيقي.
+
+أي منصة تشغّل Docker (Railway / Fly.io / VPS) تكفي أيضاً:
+
+```bash
+docker build -t laabha .
+docker run -p 3000:3000 -v laabha-data:/app/data laabha
+```
+
+الحاوية تشغّل `seed.mjs` (idempotent — يملأ بنك الأسئلة إن كانت القاعدة فارغة) ثم `node server.mjs prod`.
+
+### Vercel (واجهة فقط)
+
+`https://laabha.vercel.app` تعرض الصفحات لكن بدون Socket.IO. للإصلاح: إما ربط الدومين بنشر Render أعلاه، أو إضافة خدمة منفصلة للـ Socket.IO وربط |العميل بعنوانها.
 
 ## ملفات إعداد البيئة
 
-تم توفير `.env.example` بأسماء متغيرات نموذجية فقط. المشروع الحالي يعمل محلياً بقاعدة SQLite دون الحاجة إلى مفاتيح سرية.
+تم توفير `.env.example` بأسماء متغيرات نموذجية فقط. المشروع يعمل محلياً بقاعدة SQLite دون الحاجة إلى مفاتيح سرية. متغير اختياري: `LAABHA_DB` لمسار ملف قاعدة البيانات (افتراضياً `data/laabha.db`).

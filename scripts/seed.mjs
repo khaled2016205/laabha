@@ -3,10 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { db, now } from "../db.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const data = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "questions.json"), "utf8"));
+// lib/questions.ts is in git; data/questions.json is generated and may be absent on a fresh clone/deploy.
+const { loadQuestions } = createRequire(import.meta.url)("./questions-data.cjs");
+const data = loadQuestions();
 const POINTS = { 1: 100, 2: 200, 3: 300 };
 
 let cats = 0, qs = 0;

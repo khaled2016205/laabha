@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB = path.join(__dirname, "..", "data", "test-engine.db");
@@ -15,8 +17,8 @@ const { db } = await import("../db.mjs");
 const G = await import("../engine.mjs");
 
 before(() => {
-  // seed minimal data from questions.json (reuse the seed script logic inline)
-  const data = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "questions.json"), "utf8"));
+  // seed minimal data from lib/questions.ts (in git) — data/questions.json may be absent on a fresh clone
+  const data = require("../scripts/questions-data.cjs").loadQuestions();
   const POINTS = { 1: 100, 2: 200, 3: 300 };
   for (let i = 0; i < data.length; i++) {
     const c = data[i];

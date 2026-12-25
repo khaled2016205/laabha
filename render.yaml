@@ -1,0 +1,19 @@
+# One-click deploy on Render (https://render.com/docs/blueprint-spec).
+# Create a Blueprint from this repo; Render builds the Dockerfile and attaches a
+# persistent disk so the SQLite database survives restarts.
+# NOTE: a persistent disk requires a paid instance (e.g. starter). On the free
+# plan, drop the `disk:` block — data is then lost on each deploy/restart.
+services:
+  - type: web
+    name: laabha
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: LAABHA_DB
+        value: /app/data/laabha.db
+    disk:
+      name: laabha-data
+      mountPath: /app/data
+      sizeGB: 1
