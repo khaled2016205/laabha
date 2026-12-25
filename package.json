@@ -4,13 +4,12 @@
   "private": true,
   "description": "LAABHA (العبها) — bilingual online team trivia game",
   "scripts": {
-    "dev": "next dev",
+    "dev": "node server.mjs",
     "build": "next build",
-    "start": "next start",
+    "start": "node server.mjs prod",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "db:push": "node scripts/push-schema.mjs",
     "db:seed": "node scripts/seed.mjs"
   },
   "dependencies": {
