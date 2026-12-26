@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useLocale } from "./LocaleProvider";
 import { t } from "@/lib/i18n";
+import { InstallButton } from "./InstallButton";
 
 export function Logo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
   const { locale } = useLocale();
@@ -22,6 +23,7 @@ export function Header({ home = true, children }: { home?: boolean; children?: R
         {home ? <Link href="/" className="shrink-0" aria-label="LAABHA"><Logo size="sm" /></Link> : <Logo size="sm" />}
         <div className="flex-1" />
         {children}
+        <InstallButton label={locale === "ar" ? "تثبيت التطبيق" : "Install app"} />
         <a href="https://khaled2016205.github.io/player-path/" className="chip hover:border-gold/60 hover:text-gold" aria-label={locale === "ar" ? "ألعاب مسار اللاعب" : "Player Path games"}>
           {locale === "ar" ? "⚽ مسار اللاعب" : "⚽ Player Path"}
         </a>
