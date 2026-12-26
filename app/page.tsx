@@ -32,7 +32,7 @@ export default function HomePage() {
 
         <section className="mt-12 grid gap-4 sm:grid-cols-3">
           <Feature icon="👥" title={locale === "ar" ? "فريقان · 2–10 لاعبين" : "Two teams · 2–10 players"} body={locale === "ar" ? "غرفة خاصة برمز قصير ورابط دعوة — انضموا من أي جهاز." : "Private room with a short code and invite link — join from any device."} />
-          <Feature icon="🗂️" title={locale === "ar" ? "6 تصنيفات × 6 أسئلة" : "6 categories × 6 questions"} body={locale === "ar" ? "36 سؤالًا في كل مباراة: 100 و200 و300 نقطة." : "36 questions per match at 100, 200 and 300 points."} />
+          <Feature icon="🗂️" title={locale === "ar" ? "40 تصنيفًا · 640 سؤالًا" : "40 categories · 640 questions"} body={locale === "ar" ? "اختر المجموعات بنفسك — 100 و200 و300 نقطة لكل سؤال." : "Choose your own topics — 100, 200 and 300 points per question."} />
           <Feature icon="⏱️" title={locale === "ar" ? "مؤقّت متزامن" : "Synced countdown"} body={locale === "ar" ? "الخادم هو المرجع: لا يمكن التلاعب بالنقاط أو الوقت." : "The server is the source of truth: no score or timer cheating."} />
         </section>
       </main>

@@ -5,7 +5,7 @@ type Dict = Record<string, { ar: string; en: string }>;
 export const T: Dict = {
   "brand": { ar: "العبها", en: "LAABHA" },
   "brand.sub": { ar: "مسابقة فرق أونلاين", en: "Online team trivia" },
-  "tagline": { ar: "تحدَّ أصدقاءك — فريقان، 6 تصنيفات، 36 سؤالًا.", en: "Challenge your friends — two teams, 6 categories, 36 questions." },
+  "tagline": { ar: "تحدَّ أصدقاءك — فريقان، 40 تصنيفًا، 640 سؤالًا.", en: "Challenge your friends — two teams, 40 categories, 640 questions." },
   "home.create": { ar: "️ إنشاء غرفة خاصة", en: "Create private room" },
   "home.join": { ar: "🔑 الانضمام برمز", en: "Join with a code" },
   "home.public": { ar: "🌐 لعب عام", en: "Public matchmaking" },
@@ -32,7 +32,7 @@ export const T: Dict = {
   "local.playing": { ar: "جارٍ اللعب…", en: "Playing…" },
   "how.1": { ar: "أنشئ غرفة خاصة وشارك الرمز مع أصدقائك.", en: "Create a private room and share the code with friends." },
   "how.2": { ar: "انضموا إلى فريقين (أزرق وأحمر).", en: "Join one of two teams (blue and red)." },
-  "how.3": { ar: "يتناوب الفريقان اختيار سؤال من لوحة 6×6.", en: "Teams take turns picking a question from the 6×6 board." },
+  "how.3": { ar: "يتناوب الفريقان اختيار سؤال من اللوحة.", en: "Teams take turns picking a question from the board." },
   "how.4": { ar: "أجب خلال الوقت المحدد — الإجابة الصحيحة تمنح نقاط السؤال.", en: "Answer in time — a correct answer awards the tile's points." },
   "how.5": { ar: "الفريق صاحب أعلى نقاط عند امتلاء اللوحة يفوز.", en: "The team with the most points when the board is full wins." },
   "lang": { ar: "English", en: "العربية" },

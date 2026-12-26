@@ -1,15 +1,71 @@
 {
-  "name": "LAABHA · العبها",
-  "short_name": "LAABHA",
-  "description": "مسابقة فرق أونلاين — فريقان، 6 تصنيفات، 36 سؤالًا",
-  "start_url": "/",
+  "name": "العبها · LAABHA",
+  "short_name": "العبها",
+  "description": "مسابقة فرق جماعية أونلاين — فريقان، 40 تصنيفًا، 640 سؤالًا، ولعب على جهاز واحد.",
+  "id": "/",
+  "start_url": "/?source=pwa",
+  "scope": "/",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait-primary",
   "background_color": "#160B3A",
   "theme_color": "#160B3A",
   "lang": "ar",
   "dir": "rtl",
+  "categories": [
+    "games",
+    "entertainment",
+    "trivia"
+  ],
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "لعب على نفس الجهاز",
+      "short_name": "جهاز واحد",
+      "description": "فريقان يتناوبان على شاشة واحدة",
+      "url": "/local?source=pwa",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "إنشاء غرفة خاصة",
+      "short_name": "غرفة جديدة",
+      "description": "أنشئ غرفة وشارك الرمز مع أصدقائك",
+      "url": "/create?source=pwa",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }
