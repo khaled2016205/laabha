@@ -23,7 +23,8 @@ export default function HomePage() {
             <Link href="/create" className="btn-gold text-lg">✨ {t("home.create", locale)}</Link>
             <Link href="/join" className="btn-ghost text-lg">🔑 {t("home.join", locale)}</Link>
           </div>
-          <div className="mt-4 flex items-center justify-center gap-2">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <Link href="/local" className="chip border-gold/60 text-gold hover:bg-gold/10">📱 {t("home.local", locale)}</Link>
             <button type="button" disabled className="chip cursor-not-allowed opacity-60">🌐 {t("home.public", locale)} · {t("home.public.soon", locale)}</button>
             <button type="button" onClick={() => setHow(true)} className="chip hover:border-gold/60 hover:text-gold">📖 {locale === "ar" ? "كيف تلعب؟" : "How to play?"}</button>
           </div>

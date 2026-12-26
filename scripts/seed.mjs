@@ -15,10 +15,10 @@ const POINTS = { 1: 100, 2: 200, 3: 300 };
 let cats = 0, qs = 0;
 const upsertCat = db.prepare(`INSERT INTO categories (slug, name_ar, name_en, icon, active, sort_order)
   VALUES (?,?,?,?,1,?) ON CONFLICT(slug) DO UPDATE SET name_ar=excluded.name_ar, name_en=excluded.name_en, icon=excluded.icon, sort_order=excluded.sort_order`);
-const upsertQ = db.prepare(`INSERT INTO questions (category_id, slug, locale, prompt, options, answer, explanation, difficulty, points, active)
-  VALUES (?,?,?,?,?,?,?,?,?,1)
+const upsertQ = db.prepare(`INSERT INTO questions (category_id, slug, locale, prompt, options, answer, explanation, difficulty, points, img, active)
+  VALUES (?,?,?,?,?,?,?,?,?,?,1)
   ON CONFLICT(category_id, slug, locale) DO UPDATE SET prompt=excluded.prompt, options=excluded.options, answer=excluded.answer,
-    explanation=excluded.explanation, difficulty=excluded.difficulty, points=excluded.points, active=1`);
+    explanation=excluded.explanation, difficulty=excluded.difficulty, points=excluded.points, img=excluded.img, active=1`);
 
 db.exec("BEGIN");
 data.forEach((cat, i) => {
@@ -31,7 +31,7 @@ data.forEach((cat, i) => {
         console.warn("SKIP invalid question", cat.slug, locale, q && q.slug); continue;
       }
       if (q.answer < 0 || q.answer > 3) { console.warn("SKIP bad answer", cat.slug, locale, q.slug); continue; }
-      upsertQ.run(row.id, q.slug, locale, q.prompt, JSON.stringify(q.options), q.answer, q.explanation || "", q.difficulty, POINTS[q.difficulty] || 100);
+      upsertQ.run(row.id, q.slug, locale, q.prompt, JSON.stringify(q.options), q.answer, q.explanation || "", q.difficulty, POINTS[q.difficulty] || 100, q.img || "");
       qs++;
     }
   }

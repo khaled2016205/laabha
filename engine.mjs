@@ -159,7 +159,7 @@ export function startMatch(roomId, playerId) {
 
 function safeQuestion(q) {
   // never sends `answer` or `explanation` to clients
-  return { id: q.id, categoryId: q.category_id, prompt: q.prompt, options: JSON.parse(q.options), difficulty: q.difficulty, points: q.points };
+  return { id: q.id, categoryId: q.category_id, prompt: q.prompt, options: JSON.parse(q.options), difficulty: q.difficulty, points: q.points, img: q.img || "" };
 }
 
 /** Moves a question out of `answering`/`stealing` into `revealed`, remembering whether it came from a steal. */

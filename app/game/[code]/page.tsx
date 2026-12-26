@@ -181,6 +181,9 @@ function GameInner() {
                 ) : null}
               </div>
 
+              {q.question.img ? (
+                <img src={`/qimg/${q.question.img}.svg`} alt="" className="mb-3 w-full rounded-2xl border border-white/10 bg-white/[.04]" width={320} height={180} />
+              ) : null}
               <p className="mb-4 text-lg font-black leading-relaxed sm:text-xl">{q.question.prompt}</p>
 
               <div className="grid gap-2 sm:grid-cols-2">

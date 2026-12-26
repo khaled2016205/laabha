@@ -11,14 +11,14 @@ export type BoardCategory = { slug: string; name: string; icon: string; question
 /** A real question is never sent with `answer` / `explanation` before the reveal phase. */
 export type ActiveQuestion =
   | {
-    question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number; answer?: number; explanation?: string };
+    question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number; img?: string; answer?: number; explanation?: string };
     endsAt: number;
     activeTeam: Team;
     phase: "answering";
     answerSeconds: number;
   }
   | {
-    question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number };
+    question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number; img?: string };
     endsAt: number;
     activeTeam: Team;
     phase: "stealing";
@@ -26,7 +26,7 @@ export type ActiveQuestion =
     stealingTeam: Team;
   }
   | {
-    question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number; answer: number; explanation: string };
+    question: { id: number; categoryId: number; prompt: string; options: string[]; difficulty: number; points: number; img?: string; answer: number; explanation: string };
     endsAt: number;
     activeTeam: Team;
     phase: "revealed";

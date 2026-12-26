@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS questions (
   explanation TEXT NOT NULL DEFAULT '',
   difficulty INTEGER NOT NULL DEFAULT 1,      -- 1..3
   points INTEGER NOT NULL DEFAULT 100,
+  img TEXT NOT NULL DEFAULT '',               -- illustration key → /qimg/<img>.svg
   active INTEGER NOT NULL DEFAULT 1,
   UNIQUE(category_id, slug, locale)
 );
@@ -132,6 +133,7 @@ CREATE INDEX IF NOT EXISTS idx_states_match ON match_question_states(match_id);
 `);
 
 ensureColumn("matches", "revealed_from_steal", "INTEGER NOT NULL DEFAULT 0");
+ensureColumn("questions", "img", "TEXT NOT NULL DEFAULT ''");
 
 export function now() { return Date.now(); }
 
