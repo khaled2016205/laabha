@@ -3,30 +3,51 @@
 //  - navigation requests: network-first, fallback to cached page (or /offline)
 //  - static assets (_next/static, /qimg, icons, manifest): stale-while-revalidate
 //  - never intercept Socket.IO (/socket.io/) or API POSTs
-const VERSION = "laabha-v1";
+const VERSION = "laabha-v2";
 const SHELL = [
   "/",
   "/local",
   "/create",
   "/join",
+  "/offline",
   "/manifest.webmanifest",
   "/icon-192.png",
   "/icon-512.png",
   "/icon-maskable-512.png",
   "/apple-touch-icon.png",
-  "/offline",
 ];
 
+// fetch with a couple of retries (quick tunnels can return transient 5xx)
+async function fetchRetry(url, tries = 3) {
+  let lastErr;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(new Request(url, { cache: "reload" }));
+      if (res && res.ok) return res;
+      lastErr = new Error("status " + (res && res.status));
+    } catch (e) { lastErr = e; }
+    await new Promise((r) => setTimeout(r, 800 * (i + 1)));
+  }
+  throw lastErr || new Error("fetch failed");
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(VERSION).then((cache) => Promise.allSettled(SHELL.map((u) => cache.add(new Request(u, { cache: "reload" }))))).then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(VERSION);
+    // best effort per URL: one bad URL must not abort the whole install
+    await Promise.allSettled(SHELL.map(async (u) => {
+      try { const res = await fetchRetry(u); await cache.put(u, res.clone()); } catch (e) { /* skip */ }
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 function isStatic(url) {
@@ -44,10 +65,16 @@ self.addEventListener("fetch", (event) => {
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => { });
+        if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => { }); }
         return res;
-      }).catch(() => caches.match(req).then((hit) => hit || caches.match("/offline") || caches.match("/")))
+      }).catch(async () => {
+        const hit = await caches.match(req);
+        if (hit) return hit;
+        // matching the same page without query (e.g. /local?x=1 → /local)
+        const bare = await caches.match(url.pathname);
+        if (bare) return bare;
+        return (await caches.match("/offline")) || (await caches.match("/")) || new Response("offline", { status: 503 });
+      })
     );
     return;
   }
@@ -69,8 +96,7 @@ self.addEventListener("fetch", (event) => {
   // other same-origin GET (RSC payloads etc.) → network first, cache fallback
   event.respondWith(
     fetch(req).then((res) => {
-      const copy = res.clone();
-      caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => { });
+      if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => { }); }
       return res;
     }).catch(() => caches.match(req))
   );
