@@ -18,8 +18,8 @@ export function Pwa() {
   useEffect(() => {
     setIsIos(/iphone|ipad|ipod/i.test(navigator.userAgent));
     if ("serviceWorker" in navigator) {
-      const reg = () => navigator.serviceWorker.register("/sw.js").catch(() => { });
-      if (document.readyState === "complete") reg(); else window.addEventListener("load", reg, { once: true });
+      // register right away (don't wait for the load event) so the offline shell is ready sooner
+      navigator.serviceWorker.register("/sw.js").catch(() => { });
     }
     const onBip = (e: Event) => { e.preventDefault(); setPromptEvt(e as BIPEvent); };
     const onInstalled = () => { setInstalled(true); setPromptEvt(null); };

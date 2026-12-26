@@ -3,19 +3,10 @@
 //  - navigation requests: network-first, fallback to cached page (or /offline)
 //  - static assets (_next/static, /qimg, icons, manifest): stale-while-revalidate
 //  - never intercept Socket.IO (/socket.io/) or API POSTs
-const VERSION = "laabha-v2";
-const SHELL = [
-  "/",
-  "/local",
-  "/create",
-  "/join",
-  "/offline",
-  "/manifest.webmanifest",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/icon-maskable-512.png",
-  "/apple-touch-icon.png",
-];
+const VERSION = "laabha-v3";
+// Critical pages first (cached before install resolves), then the rest in the background.
+const SHELL_CRITICAL = ["/", "/local", "/offline"];
+const SHELL_EXTRA = ["/create", "/join", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"];
 
 // fetch with a couple of retries (quick tunnels can return transient 5xx)
 async function fetchRetry(url, tries = 3) {
@@ -26,18 +17,22 @@ async function fetchRetry(url, tries = 3) {
       if (res && res.ok) return res;
       lastErr = new Error("status " + (res && res.status));
     } catch (e) { lastErr = e; }
-    await new Promise((r) => setTimeout(r, 800 * (i + 1)));
+    await new Promise((r) => setTimeout(r, 600 * (i + 1)));
   }
   throw lastErr || new Error("fetch failed");
+}
+
+async function cacheUrls(cache, urls) {
+  await Promise.allSettled(urls.map(async (u) => {
+    try { const res = await fetchRetry(u); await cache.put(u, res.clone()); } catch (e) { /* skip */ }
+  }));
 }
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(VERSION);
-    // best effort per URL: one bad URL must not abort the whole install
-    await Promise.allSettled(SHELL.map(async (u) => {
-      try { const res = await fetchRetry(u); await cache.put(u, res.clone()); } catch (e) { /* skip */ }
-    }));
+    await cacheUrls(cache, SHELL_CRITICAL);   // must be ready for offline /local
+    void cacheUrls(cache, SHELL_EXTRA);     // best-effort extras in the background
     await self.skipWaiting();
   })());
 });
@@ -70,7 +65,6 @@ self.addEventListener("fetch", (event) => {
       }).catch(async () => {
         const hit = await caches.match(req);
         if (hit) return hit;
-        // matching the same page without query (e.g. /local?x=1 → /local)
         const bare = await caches.match(url.pathname);
         if (bare) return bare;
         return (await caches.match("/offline")) || (await caches.match("/")) || new Response("offline", { status: 503 });
